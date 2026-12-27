@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -17,6 +16,10 @@ import (
 	"github.com/nsmeds/livery-stable/storage"
 	"github.com/nsmeds/livery-stable/store"
 )
+
+// shutdownTimeout is how long active requests get to finish once the server is
+// told to stop. The hosting platform's own kill timeout must be longer.
+const shutdownTimeout = 30 * time.Second
 
 // newStorage selects a Cloudflare R2-backed store when its credentials are
 // present in the environment, and otherwise falls back to a local
@@ -97,28 +100,39 @@ func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdin io
 	cfg := server.Config{JWTSecret: []byte(jwtSecret), Storage: storageStore}
 	srv := server.New(*host, *port, st, deleter, cfg)
 
+	serveErr := make(chan error, 1)
+	fmt.Fprintln(stdout, "starting server ...")
 	go func() {
-		fmt.Fprintln(stdout, "starting server ...")
-		if err := srv.ListenAndServe(); err != nil {
-			if !errors.Is(err, http.ErrServerClosed) {
-				fmt.Fprintln(stderr, "could not start server: ", err)
-			}
-		}
+		serveErr <- srv.ListenAndServe()
 	}()
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
 	select {
+	case err := <-serveErr:
+		deleter.Close()
+		return fmt.Errorf("could not start server: %w", err)
 	case <-ctx.Done():
 		fmt.Fprintln(stdout, "terminating: context canceled")
 	case s := <-signals:
-		cancel()
 		fmt.Fprintln(stdout, "terminating: signal received "+s.String())
 	}
-	if err := srv.Shutdown(ctx); err != nil {
-		return fmt.Errorf("could not close server: %w", err)
+	// Restore default handling so a second signal exits immediately.
+	signal.Stop(signals)
+
+	// ctx may already be canceled here, so the grace period for active
+	// requests needs a context of its own.
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer shutdownCancel()
+	shutdownErr := srv.Shutdown(shutdownCtx)
+	if shutdownErr != nil {
+		srv.Close()
 	}
 	deleter.Close()
+	if shutdownErr != nil {
+		return fmt.Errorf("could not finish active requests before shutdown: %w", shutdownErr)
+	}
 
 	return nil
 }
