@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -96,7 +97,7 @@ func (s *Server) handleLogin() http.HandlerFunc {
 			Name:     sessionCookieName,
 			Value:    tokenStr,
 			HttpOnly: true,
-			Secure:   r.TLS != nil,
+			Secure:   isHTTPS(r),
 			SameSite: http.SameSiteStrictMode,
 			Path:     "/",
 			MaxAge:   int(tokenDuration.Seconds()),
@@ -125,6 +126,8 @@ func (s *Server) handleLogout() http.HandlerFunc {
 			Name:     sessionCookieName,
 			Value:    "",
 			HttpOnly: true,
+			Secure:   isHTTPS(r),
+			SameSite: http.SameSiteStrictMode,
 			Path:     "/",
 			MaxAge:   -1,
 		})
@@ -152,6 +155,14 @@ func (s *Server) handleMe() http.HandlerFunc {
 			"role":  user.Role,
 		})
 	}
+}
+
+// isHTTPS reports whether the client connected over HTTPS, either directly or
+// through a proxy that terminates TLS. X-Forwarded-Proto can be spoofed, so
+// this must only be used where a client could only mislead itself, such as
+// setting attributes on its own cookies.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

@@ -93,10 +93,10 @@ Basic Go HTTP server with graceful shutdown.
 - ✓ Close public registration; provide a command for creating the owner account
 - Accept M4A: format detection, duration parsing, and database constraint
 - Fix the Dockerfile: current Go version, no missing `vendor/` dependency, consistent binary path, non-root user
-- Mark session cookies `Secure` when running behind an HTTPS proxy
-- Fix graceful shutdown, which currently passes an already-canceled context and can cut off active requests
+- ✓ Mark session cookies `Secure` when running behind an HTTPS proxy
+- ✓ Fix graceful shutdown so active requests get up to 30 seconds to finish
 - Add a health check endpoint
-- Deploy to Fly.io, with secrets kept out of the repository
+- Deploy to Fly.io, with secrets kept out of the repository and `kill_timeout` set above the app's 30-second shutdown limit
 - Verify upload and delete against a real R2 bucket
 - Confirm database backups and test a restore
 - ✓ Correct the Go version in the README
