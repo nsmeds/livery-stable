@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,16 +22,32 @@ import (
 // told to stop. The hosting platform's own kill timeout must be longer.
 const shutdownTimeout = 30 * time.Second
 
+// dbConnectTimeout allows for a paused Fly Managed Postgres database, which can
+// take up to 25 seconds to wake.
+const dbConnectTimeout = 40 * time.Second
+
 // newStorage selects a Cloudflare R2-backed store when its credentials are
 // present in the environment, and otherwise falls back to a local
-// filesystem store for dev and CI.
+// filesystem store for dev and CI. Setting only some of the R2 variables is an
+// error, since falling back could put uploads on temporary storage.
 func newStorage(ctx context.Context) (storage.Store, error) {
 	accountID := os.Getenv("R2_ACCOUNT_ID")
 	accessKeyID := os.Getenv("R2_ACCESS_KEY_ID")
 	secretAccessKey := os.Getenv("R2_SECRET_ACCESS_KEY")
 	bucket := os.Getenv("R2_BUCKET")
 
-	if accountID != "" && accessKeyID != "" && secretAccessKey != "" && bucket != "" {
+	r2Vars := []string{"R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"}
+	var missing []string
+	for _, name := range r2Vars {
+		if os.Getenv(name) == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 && len(missing) < len(r2Vars) {
+		return nil, fmt.Errorf("incomplete R2 configuration: missing %s", strings.Join(missing, ", "))
+	}
+
+	if len(missing) == 0 {
 		return storage.NewR2Store(ctx, storage.R2Config{
 			AccountID:       accountID,
 			AccessKeyID:     accessKeyID,
@@ -81,7 +98,7 @@ func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdin io
 		return fmt.Errorf("migration failed: %w", err)
 	}
 
-	connectCtx, connectCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	connectCtx, connectCancel := context.WithTimeout(context.Background(), dbConnectTimeout)
 	defer connectCancel()
 	pool, err := db.Connect(connectCtx, dbURL)
 	if err != nil {

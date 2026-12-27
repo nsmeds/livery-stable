@@ -10,7 +10,6 @@ import (
 	"net/mail"
 	"os"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
@@ -63,7 +62,7 @@ func createOwner(ctx context.Context, args []string, stdin io.Reader, stdout, st
 	if err := db.Migrate(dbURL); err != nil {
 		return fmt.Errorf("migration failed: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, dbConnectTimeout)
 	defer cancel()
 	pool, err := db.Connect(ctx, dbURL)
 	if err != nil {
