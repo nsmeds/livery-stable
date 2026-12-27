@@ -58,6 +58,9 @@ func parseToken(tokenStr string, secret []byte) (*claims, error) {
 	return c, nil
 }
 
+// maxLoginBodyBytes limits how much memory an unauthenticated request can use.
+const maxLoginBodyBytes = 16 << 10 // 16KB
+
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
@@ -65,8 +68,14 @@ type loginRequest struct {
 
 func (s *Server) handleLogin() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxLoginBodyBytes)
 		var req loginRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+				return
+			}
 			writeError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}

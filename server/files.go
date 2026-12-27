@@ -95,6 +95,7 @@ func (s *Server) handleUploadFile() http.HandlerFunc {
 		id := uuid.New()
 		storageKey := fmt.Sprintf("%s/%s.%s", userID, id, format)
 		if err := s.config.Storage.Put(r.Context(), storageKey, file, header.Size); err != nil {
+			log.Printf("upload: could not store %q: %v", storageKey, err)
 			writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
