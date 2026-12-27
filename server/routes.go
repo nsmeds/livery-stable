@@ -8,6 +8,8 @@ func (s *Server) Routes() *http.ServeMux {
 
 	router.HandleFunc("/", s.handleDefaultRequest())
 
+	router.HandleFunc("GET /healthz", s.handleHealth())
+
 	// Unauthenticated auth routes
 	router.HandleFunc("POST /auth/login", s.handleLogin())
 
