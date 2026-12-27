@@ -1,70 +1,61 @@
 # Livery Stable — Roadmap
 
-Private file-sharing service for musicians and music producers to share audio as works-in-progress or reference material. Files stream directly in the browser. Built with a Go backend and a lightweight JavaScript frontend.
+Private file-sharing for musicians and producers to exchange works-in-progress and reference audio with a small group of collaborators. Built with a Go backend and server-rendered pages.
+
+**First-version goal:** text a collaborator a link. They tap it, press play, and can send a file back, with no account, app install, or instructions needed.
 
 ---
 
-## Open Design Decisions
+## Product Principles
 
-These must be resolved before or during the relevant phase. Each has a recommendation.
-
-### Frontend Framework: Svelte vs. React
-
-**Recommendation: Svelte.**
-Svelte compiles to vanilla JS with no runtime dependency, producing smaller bundles and simpler component code. For a media-heavy app where load time and playback responsiveness matter, this is a real advantage. React has a larger ecosystem and talent pool, which may matter more if this grows into a team project. If broad contributor access is a priority down the road, React is the safer long-term bet.
-
-**Decide before:** Phase 3 (frontend player work begins).
+- **The link is the login.** Collaborators never create an account or password. Only the owner logs in.
+- **Essential functionality only.** Each page has one obvious purpose and clearly labelled controls. New features must earn their place.
+- **Fast by default.** Pages are useful before any JavaScript runs. Avoid client frameworks, web fonts, and third-party scripts; never load audio until it's needed.
+- **Phone first.** Most links will be opened from a text message.
+- **Accessible.** Semantic HTML, keyboard operation, visible focus, readable contrast, and large tap targets.
 
 ---
 
-### Object Storage: S3 vs. Cloudflare R2 vs. GCS ✓
+## Design Decisions
 
-**Decision: Cloudflare R2.** No egress fees, which matters for repeated audio streaming of large files. S3-compatible API — use `github.com/minio/minio-go/v7` pointed at the R2 endpoint, chosen over the full AWS SDK since it's purpose-built for S3-compatible stores and doesn't pull in AWS-account-specific machinery (STS, SSO, SSOOIDC) this project never uses. Presigned URLs and multipart upload are both supported. `storage.R2Store` is covered by real integration tests against a local MinIO container (`storage/r2_test.go`, run via `make test`), which validates the S3-compatible request/response handling; the R2-specific endpoint and real credentials remain unverified against an actual R2 bucket — validate that combination once R2 credentials are provisioned.
+### Frontend: server-rendered HTML ✓
 
----
+**Decision: Go `html/template` with small amounts of plain JavaScript.** Templates and assets are embedded in the binary, with no frontend build step. JavaScript is reserved for things HTML can't do, such as direct-to-storage uploads with progress. Playback starts with the browser's native `<audio>` element.
 
-### Cloud Deployment Target
+Revisit a framework such as Svelte only if the player becomes complex enough to need one.
 
-**Context:** The operator has deep AWS and Kubernetes experience but wants to evaluate cost and DX alternatives.
+### Object Storage: Cloudflare R2 ✓
 
-**Recommendation: Fly.io for MVP; DigitalOcean Kubernetes (DOKS) if Kubernetes is preferred.**
+**Decision: Cloudflare R2** through its S3-compatible API, using `minio-go`. It has no egress fees, which matters for repeated streaming of large files. `storage.R2Store` has integration tests against MinIO, but hasn't been verified against a real R2 bucket (Phase 3).
 
-- **Fly.io** — lowest cost at MVP scale (~$15–25/month for app + Postgres), excellent DX, built-in managed Postgres, no Kubernetes overhead. `fly deploy` replaces the entire infra/ops workflow. Right choice for getting the product running quickly. Less control and harder to migrate off if you outgrow it.
-- **DigitalOcean Kubernetes (DOKS)** — free control plane (vs. ~$72/month for AWS EKS), cheaper egress ($0.01/GB vs. AWS's $0.09/GB — significant for audio streaming), standard Kubernetes manifests that are portable elsewhere. Good choice if you want to stay sharp on Kubernetes or anticipate needing it sooner. DigitalOcean Spaces is S3-compatible and keeps everything on one platform.
-- **AWS EKS** — most ecosystem depth and managed service integration, but hardest to justify at this scale: ~$120+/month floor before any application work. Reserve for when the user base and operational complexity warrant it.
-- **AWS ECS (Fargate)** — no K8s control plane fee, simpler than EKS, but AWS-proprietary (manifests don't transfer). A reasonable middle ground if already invested in the AWS ecosystem.
+### Deployment: Fly.io ✓
 
-The architecture should be kept portable regardless of the initial choice: standard Docker containers, environment-based config, no hard dependencies on platform-specific services.
+**Decision: Fly.io for the app and Postgres, with R2 for audio.** Expected cost is about $8–10/month at pilot scale: a small machine (~$4), Managed Postgres Developer plan ($4), and R2 (10 GB free, then $0.015/GB-month). Prices checked December 2026.
 
-**Decide before:** Phase 5 (production deployment).
+The Developer database plan is aimed at development projects, so confirm its backup and storage terms before relying on it. Neon is the fallback. Keep the app portable: a standard container, environment-based config, and no hard dependency on Fly-specific services.
 
----
+### Audio Transfer: direct between browser and R2 ✓
 
-### Authentication Strategy: Self-hosted vs. Managed ✓
+**Decision: short-lived presigned URLs for playback, download, and upload.** Audio doesn't pass through the app, so a small machine can handle 2 GB files. A presigned URL keeps working until it expires, even if the project link is revoked, so expiry should be kept as short as practical for long listening sessions.
 
-**Decision: Self-hosted JWT auth.** Email/password registration and login, bcrypt password hashing, JWTs issued as `HttpOnly` cookies, sessions stored in the DB for true logout via revocation. If the app grows into a consumer product, revisit managed auth (e.g., Clerk, Auth0) or OAuth2 (Google login).
+Local development needs an equivalent path: use MinIO, or serve files through the app when using the filesystem store.
 
----
+### Owner Authentication: self-hosted ✓
 
-### Streaming Strategy: Presigned URL Redirect vs. Server-side Proxy
+**Decision: email/password login with JWTs in `HttpOnly` cookies**, backed by revocable database sessions. Public registration will be closed (Phase 3).
 
-Two approaches for serving audio to clients:
+### Collaborator Access: private project links ✓
 
-- **Presigned URL redirect:** The server generates a time-limited signed URL pointing directly at the object store, then redirects the client. The audio data never touches the server. Simpler, no server bandwidth cost, but the URL is briefly visible to the client.
-- **Server-side proxy:** The server fetches from object storage and streams to the client using HTTP range requests (206 Partial Content). More control, better for access revocation mid-stream, higher server resource usage.
-
-**Recommendation: Presigned URL redirect for MVP.** Simpler and sufficient for a trusted user base. Revisit proxy approach if fine-grained access control mid-stream becomes a requirement.
-
-**Decide before:** Phase 3 (audio streaming).
+**Decision: long, random, revocable links scoped to one project.** Anyone holding a link can use it, which is an accepted tradeoff for ease of use. The mitigations are separate links per person, easy revocation, optional expiry, limited permissions, and storage caps. Guest names are labels, not verified identities.
 
 ---
 
 ## File Constraints
 
-- **Supported formats:** MP3, AAC, WAV, AIFF
-- **Maximum file size:** 2 GB
-  *(accommodates a 45-minute stereo WAV at 24-bit/96kHz, which is ~1.5 GB)*
-- Enforce limit at upload time on both client and server.
+- **Supported today:** MP3, AAC (ADTS), WAV, AIFF
+- **Planned:** M4A (Phase 3), the typical export format of iPhone Voice Memos
+- **Maximum file size:** 2 GB, enough for a 45-minute stereo WAV at 24-bit/96kHz (~1.5 GB)
+- **Playback:** AIFF generally doesn't play in Chrome or Firefox. Offer it as download-only there until conversion is added (Phase 6).
 
 ---
 
@@ -72,117 +63,101 @@ Two approaches for serving audio to clients:
 
 ### Phase 0 — Skeleton ✓
 
-Basic Go HTTP server with graceful shutdown. No application logic yet.
+Basic Go HTTP server with graceful shutdown.
 
 ---
 
 ### Phase 1 — Data Layer & Authentication ✓
 
-**Goal:** Persistent storage and authenticated user sessions.
-
-- PostgreSQL via Docker Compose (dev on `:5432`, test on `:5433`)
-- `golang-migrate` with SQL migrations embedded in the binary; runs automatically on startup
-- Schema: `users` (id, email, password_hash, role, created_at), `sessions` (id, user_id, expires_at, revoked_at)
+- PostgreSQL via Docker Compose, with embedded migrations that run on startup
+- `users` and `sessions` tables
 - Register, login, logout, and `/auth/me` endpoints
-- bcrypt password hashing; JWTs (HS256) issued as `HttpOnly` cookies
-- `requireAuth` middleware validates signature, expiry, and DB session revocation
-- `DATABASE_URL` and `JWT_SECRET` required as environment variables
+- bcrypt password hashing and revocable JWT sessions
 - Integration tests against a real database; no mocks
 
 ---
 
-### Phase 2 — File Upload & Storage
+### Phase 2 — File Upload & Storage ✓
 
-**Goal:** Authenticated users can upload audio files to object storage.
-
-**Backend only.** No frontend exists yet (framework decision is deferred to Phase 3), so
-this phase is scoped to curl/Postman-testable HTTP endpoints — no upload UI or client-side
-progress indicator yet.
-
-- Storage built against a `Store` interface: a local-filesystem implementation for dev/CI,
-  and a Cloudflare R2 implementation (S3-compatible, via `minio-go`) selected once R2
-  credentials are supplied via env vars
-- Multipart upload support for large files (required for > 5 MB reliably, essential for 2 GB files), handled transparently by minio-go's `PutObject` — no custom chunked/resumable protocol needed since there's no client yet
-- Server-side validation: file format (hand-rolled magic-byte sniffing), file size limit
-- Schema: `files` table (id, owner_id, filename, format, size_bytes, duration_seconds, storage_key, uploaded_at, deleted_at)
-- List files endpoint (authenticated, scoped to owner)
-- Delete file endpoint (soft delete; storage object removed asynchronously via an in-process worker)
-- Unit tests for upload validation logic
+- `Store` interface with filesystem and R2 implementations
+- Server-side format detection, duration parsing, and 2 GB limit
+- `files` table, with upload, list, and delete endpoints scoped to the owner
+- Soft delete with asynchronous storage cleanup
 
 ---
 
-### Phase 3 — Audio Streaming & Browser Player
+### Phase 3 — Foundation & First Deploy
 
-**Goal:** Users can listen to their files in the browser.
+**Goal:** The existing backend runs safely on Fly.io with real R2 storage.
 
-- Audio serving endpoint: validates auth, resolves storage key, returns presigned URL (or proxies with range request support — see design decision above)
-- Correct `Content-Type` and `Accept-Ranges` headers
-- Frontend: audio player component
-  - Play / pause / seek
-  - Volume control
-  - Elapsed time and total duration display
-  - Loading/buffering state
-- Waveform visualization using [wavesurfer.js](https://wavesurfer.xyz/) — **include in MVP** (acceptable complexity, high UX value for musicians)
-  - Pre-generate waveform peak data on upload (store as JSON in DB) to avoid client-side decode latency
-- Keyboard shortcuts: spacebar to play/pause
+- Close public registration; provide a command for creating the owner account
+- Accept M4A: format detection, duration parsing, and database constraint
+- Fix the Dockerfile: current Go version, no missing `vendor/` dependency, consistent binary path, non-root user
+- Mark session cookies `Secure` when running behind an HTTPS proxy
+- Fix graceful shutdown, which currently passes an already-canceled context and can cut off active requests
+- Add a health check endpoint
+- Deploy to Fly.io, with secrets kept out of the repository
+- Verify upload and delete against a real R2 bucket
+- Confirm database backups and test a restore
+- Correct the Go version in the README
 
----
-
-### Phase 4 — Sharing
-
-**Goal:** Authenticated users can share a file with anyone via a private link, without requiring the recipient to have an account.
-
-- Schema: `share_tokens` table (id, file_id, created_by, token [UUID], expires_at, revoked_at)
-- Create share link endpoint (authenticated): generates a UUID token, stores with 7-day expiry
-- Public share endpoint `/s/{token}`: validates token (exists, not expired, not revoked), serves audio using the same streaming strategy as Phase 3
-- Share links page: list active shares for a file, show expiry, allow revocation
-- Share links auto-expire; expired tokens return 410 Gone
-- No account required for recipients — they get audio playback only (no upload, no listing)
-- The public player UI should be minimal: play/pause/seek, file name, expiry notice
+**Done when:** the owner can log in and upload to the deployed app over HTTPS.
 
 ---
 
-### Phase 5 — User Management & Admin
+### Phase 4 — Projects & Listening
 
-**Goal:** The admin can manage the user base for the private tool.
+**Goal:** A collaborator can open a link on their phone and listen. This is the first version worth sharing.
 
-- Invite-only registration: admin generates an invite code/link; new users can only register with a valid invite
-- Admin UI: list users, deactivate accounts, view storage usage per user
-- User settings: change email, change password
-- Basic storage quota per user (configurable, not enforced automatically in MVP — just visible)
+- Schema: `projects`, `project_links` (token, label, permission, optional expiry, revoked_at), and a project reference on `files`
+- Owner pages: log in, create a project, upload files, and create, copy, or revoke links
+- Collaborator page at `/p/{token}`: project name, track list, play, and download
+- Playback and download through presigned URLs, with correct content types and seeking
+- Links don't expire by default; expired or revoked links show a plain-language message
+- Keep private links out of search engines, referrer headers, and application logs
 
----
-
-### Phase 6 — Production Deployment
-
-**Goal:** The app runs reliably in a cloud environment.
-
-- Resolve deployment target (see design decision above)
-- Dockerfile is already present; ensure it's production-ready (non-root user, minimal base image)
-- Managed PostgreSQL provisioning
-- Object storage bucket setup with appropriate access policies
-- Environment-based configuration (no secrets in code)
-- TLS termination (via reverse proxy or platform)
-- Basic health check endpoint for uptime monitoring
-- CI: build, lint, and test pipeline (already partially in place)
-- CD: automated deploy on merge to `main`
+**Done when:** one or two collaborators can play a track from a texted link without help.
 
 ---
 
-## Post-MVP Backlog
+### Phase 5 — Sending Files Back
 
-These are worth designing for from the start (avoid data model decisions that block them), but are not in scope for MVP.
+**Goal:** Collaborators can add files to a project without an account.
+
+- Link permissions: listen-only, or listen and upload
+- Ask for a name on first upload, remember it on that device, and show it beside the file
+- Upload directly to R2 with progress, clear errors, and retry
+- After upload, verify the file's format and actual size before it appears in the project
+- Clean up abandoned and rejected uploads
+- Storage cap per project and rate limits on guest actions
+- Guests can't delete files; the owner can delete any file in their projects
+
+**Done when:** a collaborator can send a file back from a phone and the owner can play it.
+
+---
+
+### Phase 6 — Polish
+
+**Goal:** Improve the experience based on what collaborators actually struggle with.
+
+- Compressed listening copies of WAV and AIFF files, for faster starts and playback in every browser; originals remain downloadable
+- Timestamped comments
+- Waveforms, using peak data generated ahead of time, if they prove worth the extra page weight
+- Automated deploy on merge to `main`
+
+---
+
+## Later
+
+Not planned for the first version, but avoid data model decisions that block them.
 
 | Feature | Notes |
 |---|---|
-| Playlists | Users create ordered playlists of files; share a playlist with one link |
-| Timestamp links | Link to a specific playback position (e.g., `/s/{token}?t=1m2s`) |
-| Timestamped comments | Leave a comment at a specific point in the audio (à la SoundCloud) |
-| File versioning | Upload a new version of a file, preserving the old one; share links can target a specific version |
-| OAuth2 login | "Sign in with Google" for consumer launch |
-| Invite by email | Send a share link directly to an email address from within the app |
-| Consumer onboarding | Self-serve registration, pricing/plans, billing integration |
-| Mobile-responsive UI | Ensure the player works well on phones |
-| Notifications | Email notification when a shared file is accessed |
-| Analytics | Play counts, share link open tracking |
-| Download option | Allow recipients to optionally download the file (owner controls this per share) |
+| File versioning | Group revisions of the same track while preserving earlier ones |
+| Notifications | Tell the owner when a collaborator adds a file |
+| Timestamp links | Link to a specific playback position |
+| Playlists | Custom track ordering within or across projects |
+| Additional owners | Invite-only accounts, user administration, and per-user storage usage |
+| Account settings | Change email or password |
+| Analytics | Play counts and link activity |
+| Consumer launch | Self-serve registration, OAuth login, and billing |
