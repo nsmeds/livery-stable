@@ -34,12 +34,14 @@ jobs:
       - name: Install staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@latest
 
+      # Keep the image in sync with docker-compose.yml.
       - name: Start MinIO
+        timeout-minutes: 2
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=minioadmin \
-            minio/minio:latest server /data
+            cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7 server /data
           until curl -sf http://localhost:9000/minio/health/live > /dev/null 2>&1; do sleep 1; done
 
       - name: Run tests
