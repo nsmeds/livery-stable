@@ -32,7 +32,7 @@ Revisit a framework such as Svelte only if the player becomes complex enough to 
 
 **Decision: Fly.io for the app and Postgres, with R2 for audio.** Expected cost is about $8–10/month at pilot scale: a small machine (~$4), Managed Postgres Developer plan ($4), and R2 (10 GB free, then $0.015/GB-month). Prices checked December 2026.
 
-The Developer database plan is aimed at development projects, so confirm its backup and storage terms before relying on it. Neon is the fallback. Keep the app portable: a standard container, environment-based config, and no hard dependency on Fly-specific services.
+The app runs in San Jose (`sjc`), the closest Fly region to Portland. The Developer database plan allows 5 GB and 20 connections, pauses when idle, and keeps daily backups for only one day, so take separate `pg_dump` copies. Move to the Basic plan ($38/month, 10 days of backups) if that becomes a burden. Neon is the fallback. Keep the app portable: a standard container, environment-based config, and no hard dependency on Fly-specific services.
 
 ### Audio Transfer: direct between browser and R2 ✓
 
@@ -95,6 +95,7 @@ Basic Go HTTP server with graceful shutdown.
 - ✓ Mark session cookies `Secure` when running behind an HTTPS proxy
 - ✓ Fix graceful shutdown so active requests get up to 30 seconds to finish
 - ✓ Add a health check endpoint (`/healthz`)
+- ✓ Add Fly.io configuration and a deploy guide
 - Deploy to Fly.io, with secrets kept out of the repository and `kill_timeout` set above the app's 30-second shutdown limit
 - Verify upload and delete against a real R2 bucket
 - Confirm database backups and test a restore

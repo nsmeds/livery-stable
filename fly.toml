@@ -1,0 +1,31 @@
+# Deployment settings for Fly.io. See "Deploying" in README.md.
+app = "livery-stable"
+primary_region = "sjc" # San Jose
+
+# Must exceed the app's own 30-second shutdown limit (cmd/main.go).
+kill_signal = "SIGTERM"
+kill_timeout = 45
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stay running so links open quickly. Health checks also query the database,
+  # which should keep the Developer plan from pausing it.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  # Large uploads can go quiet while the app copies the file to R2.
+  [http_service.http_options]
+    idle_timeout = 600
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    # Allows for a paused database waking up during startup.
+    grace_period = "60s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
