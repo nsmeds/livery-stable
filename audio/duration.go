@@ -21,6 +21,8 @@ func Duration(format Format, r io.ReadSeeker, size int64) (time.Duration, error)
 		return durationMP3(r, size)
 	case AAC:
 		return durationAAC(r, size)
+	case M4A:
+		return durationM4A(r, size)
 	default:
 		return 0, fmt.Errorf("audio: unsupported format %q", format)
 	}

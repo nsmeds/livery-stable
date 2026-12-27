@@ -52,10 +52,9 @@ Local development needs an equivalent path: use MinIO, or serve files through th
 
 ## File Constraints
 
-- **Supported today:** MP3, AAC (ADTS), WAV, AIFF
-- **Planned:** M4A (Phase 3), the typical export format of iPhone Voice Memos
+- **Supported formats:** MP3, AAC (ADTS), WAV, AIFF, and M4A (AAC or Apple Lossless), the typical export format of iPhone Voice Memos
 - **Maximum file size:** 2 GB, enough for a 45-minute stereo WAV at 24-bit/96kHz (~1.5 GB)
-- **Playback:** AIFF generally doesn't play in Chrome or Firefox. Compressed listening copies (Phase 4) solve this.
+- **Playback:** AIFF and Apple Lossless generally don't play in Chrome or Firefox. Compressed listening copies (Phase 4) solve this.
 
 ---
 
@@ -91,11 +90,11 @@ Basic Go HTTP server with graceful shutdown.
 **Goal:** The existing backend runs safely on Fly.io with real R2 storage.
 
 - ✓ Close public registration; provide a command for creating the owner account
-- Accept M4A: format detection, duration parsing, and database constraint
-- Fix the Dockerfile: current Go version, no missing `vendor/` dependency, consistent binary path, non-root user
+- ✓ Accept M4A: format detection, duration parsing, and database constraint
+- ✓ Fix the Dockerfile: current Go version, no missing `vendor/` dependency, consistent binary path, non-root user
 - ✓ Mark session cookies `Secure` when running behind an HTTPS proxy
 - ✓ Fix graceful shutdown so active requests get up to 30 seconds to finish
-- Add a health check endpoint
+- ✓ Add a health check endpoint (`/healthz`)
 - Deploy to Fly.io, with secrets kept out of the repository and `kill_timeout` set above the app's 30-second shutdown limit
 - Verify upload and delete against a real R2 bucket
 - Confirm database backups and test a restore
@@ -113,7 +112,7 @@ Basic Go HTTP server with graceful shutdown.
 - Owner pages: log in, create a project, upload files, and create, copy, or revoke links
 - Collaborator page at `/p/{token}`: project name, track list, play, and download
 - Playback and download through presigned URLs, with correct content types and seeking
-- Compressed listening copies of WAV and AIFF files, generated in the background after upload, for faster starts and playback in every browser; originals remain downloadable
+- Compressed listening copies of WAV, AIFF, and Apple Lossless files, generated in the background after upload, for faster starts and playback in every browser; originals remain downloadable
 - Show a clear "preparing" state until a listening copy is ready, and keep the original downloadable if conversion fails
 - Links expire after 180 days by default; expired or revoked links show a plain-language message
 - Keep private links out of search engines, referrer headers, and application logs

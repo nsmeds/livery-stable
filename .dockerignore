@@ -1,0 +1,8 @@
+# Send only what the Go build needs, so local uploads and secrets can't end up
+# in an image.
+*
+!go.mod
+!go.sum
+!**/*.go
+!db/migrations/*.sql
+**/*_test.go

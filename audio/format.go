@@ -1,6 +1,6 @@
 // Package audio provides hand-rolled magic-byte format detection and duration
 // computation for the audio formats livery-stable accepts: MP3, AAC (ADTS),
-// WAV, and AIFF.
+// WAV, AIFF, and M4A (AAC or Apple Lossless in an MP4 container).
 package audio
 
 import "fmt"
@@ -13,6 +13,7 @@ const (
 	AAC  Format = "aac"
 	WAV  Format = "wav"
 	AIFF Format = "aiff"
+	M4A  Format = "m4a"
 )
 
 // DetectFormat identifies an audio format from the leading bytes of a file.
@@ -27,6 +28,9 @@ func DetectFormat(header []byte) (Format, error) {
 	}
 	if string(header[0:4]) == "FORM" && (string(header[8:12]) == "AIFF" || string(header[8:12]) == "AIFC") {
 		return AIFF, nil
+	}
+	if string(header[4:8]) == "ftyp" && isM4ABrand(string(header[8:12])) {
+		return M4A, nil
 	}
 	if string(header[0:3]) == "ID3" {
 		return MP3, nil
