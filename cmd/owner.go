@@ -15,7 +15,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/term"
 
-	"github.com/nsmeds/livery-stable/db"
 	"github.com/nsmeds/livery-stable/store"
 )
 
@@ -59,14 +58,11 @@ func createOwner(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		return fmt.Errorf("could not hash password: %w", err)
 	}
 
-	if err := db.Migrate(dbURL); err != nil {
-		return fmt.Errorf("migration failed: %w", err)
-	}
 	ctx, cancel := context.WithTimeout(ctx, dbConnectTimeout)
 	defer cancel()
-	pool, err := db.Connect(ctx, dbURL)
+	pool, err := openDatabase(ctx, dbURL)
 	if err != nil {
-		return fmt.Errorf("could not connect to database: %w", err)
+		return err
 	}
 	defer pool.Close()
 

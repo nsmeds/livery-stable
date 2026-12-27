@@ -26,7 +26,7 @@ Revisit a framework such as Svelte only if the player becomes complex enough to 
 
 ### Object Storage: Cloudflare R2 ✓
 
-**Decision: Cloudflare R2** through its S3-compatible API, using `minio-go`. It has no egress fees, which matters for repeated streaming of large files. `storage.R2Store` has integration tests against MinIO, but hasn't been verified against a real R2 bucket (Phase 3).
+**Decision: Cloudflare R2** through its S3-compatible API, using `minio-go`. It has no egress fees, which matters for repeated streaming of large files. `storage.R2Store` has integration tests against a local MinIO server, which stands in for R2 in development and CI only, but hasn't been verified against a real R2 bucket (Phase 3).
 
 ### Deployment: Fly.io ✓
 

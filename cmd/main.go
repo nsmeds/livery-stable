@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/nsmeds/livery-stable/db"
 	"github.com/nsmeds/livery-stable/server"
 	"github.com/nsmeds/livery-stable/storage"
@@ -63,6 +65,21 @@ func newStorage(ctx context.Context) (storage.Store, error) {
 	return storage.NewFilesystemStore(dir), nil
 }
 
+// openDatabase connects and then applies migrations. Connecting first means
+// that waiting for a paused or unresponsive database is limited by ctx, which
+// db.Migrate doesn't accept.
+func openDatabase(ctx context.Context, dbURL string) (*pgxpool.Pool, error) {
+	pool, err := db.Connect(ctx, dbURL)
+	if err != nil {
+		return nil, fmt.Errorf("could not connect to database: %w", err)
+	}
+	if err := db.Migrate(dbURL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migration failed: %w", err)
+	}
+	return pool, nil
+}
+
 func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	defer cancel()
 
@@ -94,15 +111,11 @@ func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdin io
 		return errors.New("JWT_SECRET environment variable is required")
 	}
 
-	if err := db.Migrate(dbURL); err != nil {
-		return fmt.Errorf("migration failed: %w", err)
-	}
-
 	connectCtx, connectCancel := context.WithTimeout(context.Background(), dbConnectTimeout)
 	defer connectCancel()
-	pool, err := db.Connect(connectCtx, dbURL)
+	pool, err := openDatabase(connectCtx, dbURL)
 	if err != nil {
-		return fmt.Errorf("could not connect to database: %w", err)
+		return err
 	}
 	defer pool.Close()
 
