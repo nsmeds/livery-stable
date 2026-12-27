@@ -46,7 +46,7 @@ Local development needs an equivalent path: use MinIO, or serve files through th
 
 ### Collaborator Access: private project links ✓
 
-**Decision: long, random, revocable links scoped to one project.** Anyone holding a link can use it, which is an accepted tradeoff for ease of use. The mitigations are separate links per person, easy revocation, optional expiry, limited permissions, and storage caps. Guest names are labels, not verified identities.
+**Decision: long, random, revocable links scoped to one project.** Anyone holding a link can use it, which is an accepted tradeoff for ease of use. The mitigations are separate links per person, easy revocation, a 180-day default expiry, limited permissions, and storage caps. Guest names are labels, not verified identities.
 
 ---
 
@@ -55,7 +55,7 @@ Local development needs an equivalent path: use MinIO, or serve files through th
 - **Supported today:** MP3, AAC (ADTS), WAV, AIFF
 - **Planned:** M4A (Phase 3), the typical export format of iPhone Voice Memos
 - **Maximum file size:** 2 GB, enough for a 45-minute stereo WAV at 24-bit/96kHz (~1.5 GB)
-- **Playback:** AIFF generally doesn't play in Chrome or Firefox. Offer it as download-only there until conversion is added (Phase 6).
+- **Playback:** AIFF generally doesn't play in Chrome or Firefox. Compressed listening copies (Phase 4) solve this.
 
 ---
 
@@ -90,7 +90,7 @@ Basic Go HTTP server with graceful shutdown.
 
 **Goal:** The existing backend runs safely on Fly.io with real R2 storage.
 
-- Close public registration; provide a command for creating the owner account
+- ✓ Close public registration; provide a command for creating the owner account
 - Accept M4A: format detection, duration parsing, and database constraint
 - Fix the Dockerfile: current Go version, no missing `vendor/` dependency, consistent binary path, non-root user
 - Mark session cookies `Secure` when running behind an HTTPS proxy
@@ -99,7 +99,7 @@ Basic Go HTTP server with graceful shutdown.
 - Deploy to Fly.io, with secrets kept out of the repository
 - Verify upload and delete against a real R2 bucket
 - Confirm database backups and test a restore
-- Correct the Go version in the README
+- ✓ Correct the Go version in the README
 
 **Done when:** the owner can log in and upload to the deployed app over HTTPS.
 
@@ -109,11 +109,13 @@ Basic Go HTTP server with graceful shutdown.
 
 **Goal:** A collaborator can open a link on their phone and listen. This is the first version worth sharing.
 
-- Schema: `projects`, `project_links` (token, label, permission, optional expiry, revoked_at), and a project reference on `files`
+- Schema: `projects`, `project_links` (token, label, permission, expires_at, revoked_at), and a project reference on `files`
 - Owner pages: log in, create a project, upload files, and create, copy, or revoke links
 - Collaborator page at `/p/{token}`: project name, track list, play, and download
 - Playback and download through presigned URLs, with correct content types and seeking
-- Links don't expire by default; expired or revoked links show a plain-language message
+- Compressed listening copies of WAV and AIFF files, generated in the background after upload, for faster starts and playback in every browser; originals remain downloadable
+- Show a clear "preparing" state until a listening copy is ready, and keep the original downloadable if conversion fails
+- Links expire after 180 days by default; expired or revoked links show a plain-language message
 - Keep private links out of search engines, referrer headers, and application logs
 
 **Done when:** one or two collaborators can play a track from a texted link without help.
@@ -140,7 +142,6 @@ Basic Go HTTP server with graceful shutdown.
 
 **Goal:** Improve the experience based on what collaborators actually struggle with.
 
-- Compressed listening copies of WAV and AIFF files, for faster starts and playback in every browser; originals remain downloadable
 - Timestamped comments
 - Waveforms, using peak data generated ahead of time, if they prove worth the extra page weight
 - Automated deploy on merge to `main`

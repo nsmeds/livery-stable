@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/nsmeds/livery-stable/db"
 	"github.com/nsmeds/livery-stable/server"
@@ -55,23 +56,26 @@ func newTestServer(t *testing.T) *server.Server {
 	return server.New("localhost", 0, st, deleter, cfg)
 }
 
-func registerAndLogin(t *testing.T, srv *server.Server, email, password string) *http.Cookie {
+func createUser(t *testing.T, email, password string) {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("hash password: %v", err)
+	}
+	if _, err := store.New(testPool).CreateUser(context.Background(), email, string(hash), store.RoleMember); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+}
+
+func createUserAndLogin(t *testing.T, srv *server.Server, email, password string) *http.Cookie {
 	t.Helper()
 
-	// register
+	createUser(t, email, password)
+
 	body, _ := json.Marshal(map[string]string{"email": email, "password": password})
-	req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	srv.Handler.ServeHTTP(w, req)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("register: status = %d, body = %s", w.Code, w.Body.String())
-	}
-
-	// login
-	req = httptest.NewRequest(http.MethodPost, "/auth/login", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("login: status = %d, body = %s", w.Code, w.Body.String())

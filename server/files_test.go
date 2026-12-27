@@ -70,7 +70,7 @@ func TestUploadFile(t *testing.T) {
 	srv := newTestServer(t)
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	rec := uploadHelper(t, srv, cookie, "song.wav", wavFixture(88200))
 	if rec.Code != http.StatusCreated {
@@ -96,7 +96,7 @@ func TestUploadFile_UnrecognizedFormat(t *testing.T) {
 	srv := newTestServer(t)
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	rec := uploadHelper(t, srv, cookie, "notaudio.txt", []byte("this is definitely not audio"))
 	if rec.Code != http.StatusUnprocessableEntity {
@@ -128,8 +128,8 @@ func TestListFiles_ScopedToOwner(t *testing.T) {
 	t.Cleanup(func() { deleteUserByEmail(t, email1) })
 	t.Cleanup(func() { deleteUserByEmail(t, email2) })
 
-	cookie1 := registerAndLogin(t, srv, email1, "password123")
-	cookie2 := registerAndLogin(t, srv, email2, "password123")
+	cookie1 := createUserAndLogin(t, srv, email1, "password123")
+	cookie2 := createUserAndLogin(t, srv, email2, "password123")
 
 	uploadHelper(t, srv, cookie1, "mine.wav", wavFixture(4410))
 
@@ -154,7 +154,7 @@ func TestDeleteFile(t *testing.T) {
 	srv := newTestServer(t)
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	uploadRec := uploadHelper(t, srv, cookie, "song.wav", wavFixture(4410))
 	var uploaded map[string]any
@@ -191,8 +191,8 @@ func TestDeleteFile_WrongOwner(t *testing.T) {
 	t.Cleanup(func() { deleteUserByEmail(t, email1) })
 	t.Cleanup(func() { deleteUserByEmail(t, email2) })
 
-	cookie1 := registerAndLogin(t, srv, email1, "password123")
-	cookie2 := registerAndLogin(t, srv, email2, "password123")
+	cookie1 := createUserAndLogin(t, srv, email1, "password123")
+	cookie2 := createUserAndLogin(t, srv, email2, "password123")
 
 	uploadRec := uploadHelper(t, srv, cookie1, "song.wav", wavFixture(4410))
 	var uploaded map[string]any

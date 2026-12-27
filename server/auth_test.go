@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestRegister(t *testing.T) {
+func TestRegister_IsNotAvailable(t *testing.T) {
 	srv := newTestServer(t)
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
@@ -17,51 +17,10 @@ func TestRegister(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-
 	srv.Handler.ServeHTTP(w, req)
 
-	if w.Code != http.StatusCreated {
-		t.Errorf("status = %d, want %d, body = %s", w.Code, http.StatusCreated, w.Body.String())
-	}
-}
-
-func TestRegister_DuplicateEmail(t *testing.T) {
-	srv := newTestServer(t)
-	email := uniqueEmail()
-	t.Cleanup(func() { deleteUserByEmail(t, email) })
-
-	body, _ := json.Marshal(map[string]string{"email": email, "password": "password123"})
-
-	for i, wantStatus := range []int{http.StatusCreated, http.StatusConflict} {
-		req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		srv.Handler.ServeHTTP(w, req)
-		if w.Code != wantStatus {
-			t.Errorf("request %d: status = %d, want %d", i+1, w.Code, wantStatus)
-		}
-	}
-}
-
-func TestRegister_MissingFields(t *testing.T) {
-	srv := newTestServer(t)
-
-	cases := []struct {
-		body string
-	}{
-		{`{"email":"","password":"pass"}`},
-		{`{"email":"a@b.com","password":""}`},
-		{`{}`},
-	}
-
-	for _, tc := range cases {
-		req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewBufferString(tc.body))
-		req.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		srv.Handler.ServeHTTP(w, req)
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("body %q: status = %d, want %d", tc.body, w.Code, http.StatusBadRequest)
-		}
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusNotFound)
 	}
 }
 
@@ -70,7 +29,7 @@ func TestLogin(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	if cookie.HttpOnly != true {
 		t.Error("session cookie should be HttpOnly")
@@ -85,15 +44,11 @@ func TestLogin_WrongPassword(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	// register
-	body, _ := json.Marshal(map[string]string{"email": email, "password": "correctpassword"})
-	req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	srv.Handler.ServeHTTP(httptest.NewRecorder(), req)
+	createUser(t, email, "correctpassword")
 
 	// login with wrong password
-	body, _ = json.Marshal(map[string]string{"email": email, "password": "wrongpassword"})
-	req = httptest.NewRequest(http.MethodPost, "/auth/login", bytes.NewReader(body))
+	body, _ := json.Marshal(map[string]string{"email": email, "password": "wrongpassword"})
+	req := httptest.NewRequest(http.MethodPost, "/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	srv.Handler.ServeHTTP(w, req)
@@ -122,7 +77,7 @@ func TestLogout(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 	req.AddCookie(cookie)
@@ -151,7 +106,7 @@ func TestMe(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
 	req.AddCookie(cookie)

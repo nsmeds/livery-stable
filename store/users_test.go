@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -59,8 +60,8 @@ func TestCreateUser_DuplicateEmail(t *testing.T) {
 	t.Cleanup(func() { deleteUser(t, user.ID) })
 
 	_, err = s.CreateUser(ctx, email, "hashed", store.RoleMember)
-	if err == nil {
-		t.Fatal("expected error for duplicate email, got nil")
+	if !errors.Is(err, store.ErrEmailTaken) {
+		t.Errorf("err = %v, want %v", err, store.ErrEmailTaken)
 	}
 }
 

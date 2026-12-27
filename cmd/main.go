@@ -43,8 +43,12 @@ func newStorage(ctx context.Context) (storage.Store, error) {
 	return storage.NewFilesystemStore(dir), nil
 }
 
-func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdout, stderr io.Writer) error {
+func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	defer cancel()
+
+	if len(args) > 1 && args[1] == createOwnerCommand {
+		return createOwner(ctx, args[2:], stdin, stdout, stderr)
+	}
 
 	defaultHost := "localhost"
 	defaultPort := 8080
@@ -55,6 +59,9 @@ func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdout, 
 	port := flags.Int("port", defaultPort, "port for server")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unknown command %q", flags.Arg(0))
 	}
 
 	dbURL := os.Getenv("DATABASE_URL")
@@ -118,7 +125,7 @@ func Run(ctx context.Context, cancel context.CancelFunc, args []string, stdout, 
 
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
-	if err := Run(ctx, cancel, os.Args, os.Stdout, os.Stderr); err != nil {
+	if err := Run(ctx, cancel, os.Args, os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}

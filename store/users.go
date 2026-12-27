@@ -2,10 +2,18 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// ErrEmailTaken is returned by CreateUser when the email already has an account.
+var ErrEmailTaken = errors.New("store: email already in use")
+
+// uniqueViolation is the Postgres error code for a unique constraint failure.
+const uniqueViolation = "23505"
 
 type Role string
 
@@ -31,6 +39,10 @@ func (s *Store) CreateUser(ctx context.Context, email, passwordHash string, role
 		email, passwordHash, string(role),
 	).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+			return nil, ErrEmailTaken
+		}
 		return nil, err
 	}
 	return &u, nil

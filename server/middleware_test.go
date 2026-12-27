@@ -15,7 +15,7 @@ func TestRequireAuth_ValidToken(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
 	req.AddCookie(cookie)
@@ -85,7 +85,7 @@ func TestRequireAuth_RevokedToken(t *testing.T) {
 	email := uniqueEmail()
 	t.Cleanup(func() { deleteUserByEmail(t, email) })
 
-	cookie := registerAndLogin(t, srv, email, "password123")
+	cookie := createUserAndLogin(t, srv, email, "password123")
 
 	// logout to revoke the session
 	logoutReq := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)

@@ -9,7 +9,6 @@ func (s *Server) Routes() *http.ServeMux {
 	router.HandleFunc("/", s.handleDefaultRequest())
 
 	// Unauthenticated auth routes
-	router.HandleFunc("POST /auth/register", s.handleRegister())
 	router.HandleFunc("POST /auth/login", s.handleLogin())
 
 	// Protected auth routes
