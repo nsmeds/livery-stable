@@ -2,7 +2,7 @@ A lightweight, reliable and private file-sharing application for musicians and m
 
 ## Requirements
 
-- Go 1.22+
+- Go 1.25+
 - Docker (for local Postgres and MinIO via docker-compose)
 
 ## Environment variables
@@ -34,6 +34,17 @@ go run ./cmd
 ```
 
 Migrations run automatically on startup.
+
+## Creating the owner account
+
+There is no public registration. Create an account that can log in with:
+
+```sh
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/livery_stable?sslmode=disable \
+go run ./cmd create-owner --email you@example.com
+```
+
+The command prompts for a password of at least 12 characters.
 
 ## Make recipes
 

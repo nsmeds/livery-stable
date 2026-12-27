@@ -9,6 +9,7 @@ require (
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/minio/minio-go/v7 v7.2.1
 	golang.org/x/crypto v0.52.0
+	golang.org/x/term v0.43.0
 )
 
 require (

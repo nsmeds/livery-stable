@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -31,7 +32,7 @@ func TestRun(t *testing.T) {
 		var err error
 		waitgroup.Add(1)
 		go func() {
-			err = main.Run(ctx, cancel, args, &stdout, io.Discard)
+			err = main.Run(ctx, cancel, args, strings.NewReader(""), &stdout, io.Discard)
 			waitgroup.Done()
 		}()
 		cancel()

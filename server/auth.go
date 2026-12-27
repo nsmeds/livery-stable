@@ -8,10 +8,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
-
-	"github.com/nsmeds/livery-stable/store"
 )
 
 const sessionCookieName = "session"
@@ -60,48 +57,9 @@ func parseToken(tokenStr string, secret []byte) (*claims, error) {
 	return c, nil
 }
 
-type registerRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
-}
-
-func (s *Server) handleRegister() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var req registerRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body")
-			return
-		}
-		if req.Email == "" || req.Password == "" {
-			writeError(w, http.StatusBadRequest, "email and password are required")
-			return
-		}
-
-		hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "internal error")
-			return
-		}
-
-		user, err := s.store.CreateUser(r.Context(), req.Email, string(hash), store.RoleMember)
-		if err != nil {
-			if isDuplicateEmail(err) {
-				writeError(w, http.StatusConflict, "email already registered")
-				return
-			}
-			writeError(w, http.StatusInternalServerError, "internal error")
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]string{"id": user.ID.String(), "email": user.Email})
-	}
 }
 
 func (s *Server) handleLogin() http.HandlerFunc {
@@ -194,11 +152,6 @@ func (s *Server) handleMe() http.HandlerFunc {
 			"role":  user.Role,
 		})
 	}
-}
-
-func isDuplicateEmail(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
