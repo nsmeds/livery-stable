@@ -77,7 +77,10 @@ func (s *Server) handleUploadFile() http.HandlerFunc {
 		}
 
 		var duration *float32
-		if d, err := audio.Duration(format, file, header.Size); err != nil {
+		if d, err := audio.Duration(format, file, header.Size); errors.Is(err, audio.ErrNotPlayableAudio) {
+			writeError(w, http.StatusUnprocessableEntity, "file is damaged or is not an audio-only file")
+			return
+		} else if err != nil {
 			log.Printf("upload: could not compute duration for %q: %v", header.Filename, err)
 		} else {
 			seconds := float32(d.Seconds())
